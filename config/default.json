@@ -1,0 +1,16 @@
+{
+  "name": "auheq-content-baseline",
+  "version": "1.0.0",
+  "content": {
+    "sourceRoot": ".",
+    "targetDir": "content/2026",
+    "yearPrefix": "2026",
+    "extension": ".md",
+    "recursive": false
+  },
+  "manifest": {
+    "path": "content-manifest.json",
+    "version": 1,
+    "algorithm": "sha256"
+  }
+}
