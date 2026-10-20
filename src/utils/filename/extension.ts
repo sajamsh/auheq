@@ -27,3 +27,11 @@ export function splitExtension(filename: string): ExtensionParts {
   const stem = filename.slice(0, filename.length - rawExtension.length);
   return { stem, extension: rawExtension.toLowerCase(), rawExtension };
 }
+
+/** True when the filename's extension matches the expected (case-insensitive) extension. */
+export function hasExtension(filename: string, expected: string): boolean {
+  if (typeof expected !== 'string' || !expected.startsWith('.')) {
+    return false;
+  }
+  return splitExtension(filename).extension === expected.toLowerCase();
+}
