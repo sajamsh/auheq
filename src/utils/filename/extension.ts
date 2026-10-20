@@ -10,3 +10,20 @@ export interface ExtensionParts {
   /** Original (non-lowercased) extension including the leading dot, or empty string. */
   readonly rawExtension: string;
 }
+
+/** Split a filename into stem and extension without decoding or path traversal. */
+export function splitExtension(filename: string): ExtensionParts {
+  if (typeof filename !== 'string' || filename.length === 0) {
+    return { stem: '', extension: '', rawExtension: '' };
+  }
+  if (filename === '.' || filename === '..') {
+    return { stem: filename, extension: '', rawExtension: '' };
+  }
+  const match = EXTENSION_PATTERN.exec(filename);
+  if (!match) {
+    return { stem: filename, extension: '', rawExtension: '' };
+  }
+  const rawExtension = match[0];
+  const stem = filename.slice(0, filename.length - rawExtension.length);
+  return { stem, extension: rawExtension.toLowerCase(), rawExtension };
+}
