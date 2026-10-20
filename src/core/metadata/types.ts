@@ -25,3 +25,7 @@ export interface FilenameMetadata {
   /** Human-readable reasons why parsing did not produce a valid record. */
   readonly errors: readonly string[];
 }
+
+export const EXTENSION_PATTERN = /(?:\.[^./\\]+)+$/;
+export const DATE_PATTERN = /^\d{4}$/;
+export const SOURCE_SEPARATOR = '--';
