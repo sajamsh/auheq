@@ -108,3 +108,12 @@ export function parseMetadata(filename: string, options: ParseMetadataOptions = 
     errors,
   };
 }
+
+/** Strict variant of `parseMetadata` that throws `MetadataParseError` on invalid filenames. */
+export function parseMetadataStrict(filename: string, options: ParseMetadataOptions = {}): FilenameMetadata {
+  const result = parseMetadata(filename, options);
+  if (!result.valid) {
+    throw new MetadataParseError(result.errors);
+  }
+  return result;
+}
