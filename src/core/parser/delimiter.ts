@@ -23,3 +23,17 @@ export function parseDelimiter(input: string): DelimiterParts {
 }
 
 /** Split the body on the first delimiter, preserving the delimiter character. */
+export function splitOnDelimiter(input: string): { prefix: string; delimiter: MetadataDelimiter | null; rest: string } {
+  if (typeof input !== 'string') {
+    return { prefix: '', delimiter: null, rest: '' };
+  }
+  const index = input.search(/[：｜]/);
+  if (index === -1) {
+    return { prefix: input, delimiter: null, rest: '' };
+  }
+  return {
+    prefix: input.slice(0, index),
+    delimiter: input[index] as MetadataDelimiter,
+    rest: input.slice(index + 1).replace(/^\s+/, ''),
+  };
+}
