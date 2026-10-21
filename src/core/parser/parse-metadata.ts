@@ -18,3 +18,27 @@ export interface ParseMetadataOptions {
   readonly requireSource?: boolean;
 }
 
+export class MetadataParseError extends Error {
+  readonly errors: readonly string[];
+
+  constructor(errors: readonly string[]) {
+    super(errors.join('; '));
+    this.name = 'MetadataParseError';
+    this.errors = errors;
+  }
+}
+
+function emptyMetadata(filename: string, extension: string, errors: readonly string[]): FilenameMetadata {
+  return {
+    filename,
+    stem: filename,
+    date: null,
+    topicPrefix: null,
+    theme: '',
+    source: null,
+    extension,
+    delimiter: null,
+    valid: false,
+    errors,
+  };
+}
