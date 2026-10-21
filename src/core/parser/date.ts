@@ -10,3 +10,19 @@ export interface DateParts {
 }
 
 /** Extract a leading four-digit year. Requires a delimiter or CJK/space boundary after the year. */
+export function parseDatePrefix(input: string): DateParts {
+  if (typeof input !== 'string') {
+    return { date: null, rest: '' };
+  }
+  const match = /^(\d{4})(?=$|[^\d])/.exec(input);
+  if (!match || !DATE_PATTERN.test(match[1])) {
+    return { date: null, rest: input };
+  }
+  const date = match[1];
+  const year = Number(date);
+  // Restrict to plausible years so arbitrary numeric identifiers are not treated as dates.
+  if (year < 1900 || year > 2999) {
+    return { date: null, rest: input };
+  }
+  return { date, rest: input.slice(date.length) };
+}
