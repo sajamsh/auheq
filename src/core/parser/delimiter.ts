@@ -11,3 +11,15 @@ export interface DelimiterParts {
 const DELIMITER_PATTERN = /^([：｜])\s*/;
 
 /** Consume a single leading CJK delimiter and optional whitespace. */
+export function parseDelimiter(input: string): DelimiterParts {
+  if (typeof input !== 'string') {
+    return { delimiter: null, rest: '' };
+  }
+  const match = DELIMITER_PATTERN.exec(input);
+  if (!match) {
+    return { delimiter: null, rest: input };
+  }
+  return { delimiter: match[1] as MetadataDelimiter, rest: input.slice(match[0].length) };
+}
+
+/** Split the body on the first delimiter, preserving the delimiter character. */
