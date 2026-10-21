@@ -42,3 +42,12 @@ function emptyMetadata(filename: string, extension: string, errors: readonly str
     errors,
   };
 }
+
+/**
+ * Parse a filename into its standard metadata fields.
+ *
+ * Accepted shapes:
+ *   `2026：prefix：theme--source.md`
+ *   `2026｜theme--source.md`
+ *   `2026 theme--source.md`   (no delimiter / prefix)
+ */
