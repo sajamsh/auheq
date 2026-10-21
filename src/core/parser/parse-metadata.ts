@@ -51,3 +51,60 @@ function emptyMetadata(filename: string, extension: string, errors: readonly str
  *   `2026｜theme--source.md`
  *   `2026 theme--source.md`   (no delimiter / prefix)
  */
+export function parseMetadata(filename: string, options: ParseMetadataOptions = {}): FilenameMetadata {
+  if (typeof filename !== 'string' || filename.length === 0) {
+    return emptyMetadata(typeof filename === 'string' ? filename : '', '', ['Filename must be a non-empty string']);
+  }
+  if (filename === '.' || filename === '..' || filename.includes('/') || filename.includes('\\') || filename.includes('\0')) {
+    return emptyMetadata(filename, '', ['Filename must be a plain file name without path separators']);
+  }
+
+  const { stem, extension } = splitExtension(filename);
+  const errors: string[] = [];
+
+  if (options.expectedExtension && extension !== options.expectedExtension.toLowerCase()) {
+    errors.push(`Expected extension ${options.expectedExtension}, got ${extension || '(none)'}`);
+  }
+
+  const dateParts = parseDatePrefix(stem);
+  if (dateParts.date === null) {
+    errors.push('Missing four-digit year prefix');
+  } else if (options.expectedDate && dateParts.date !== options.expectedDate) {
+    errors.push(`Expected year ${options.expectedDate}, got ${dateParts.date}`);
+  }
+
+  const afterDate = dateParts.rest.replace(/^\s+/, '');
+  const delimiterCheck = parseDelimiter(afterDate);
+  const prefixParts = parseTopicPrefix(afterDate);
+  const body = delimiterCheck.delimiter ? prefixParts.rest : afterDate;
+  const { theme, source } = parseThemeAndSource(body);
+
+  if (delimiterCheck.delimiter === null && prefixParts.prefix !== null) {
+    errors.push('Malformed delimiter before topic prefix');
+  }
+  if (options.requirePrefix && prefixParts.prefix === null) {
+    errors.push('Missing topic prefix');
+  }
+  if (theme.length === 0) {
+    errors.push('Missing theme');
+  }
+  if (options.requireSource && source === null) {
+    errors.push('Missing source');
+  }
+  if (body.includes(SOURCE_SEPARATOR) && source === null) {
+    errors.push('Empty source after separator');
+  }
+
+  return {
+    filename,
+    stem,
+    date: dateParts.date,
+    topicPrefix: prefixParts.prefix,
+    theme,
+    source,
+    extension,
+    delimiter: prefixParts.delimiter,
+    valid: errors.length === 0,
+    errors,
+  };
+}
