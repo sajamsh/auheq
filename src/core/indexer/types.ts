@@ -25,3 +25,19 @@ export const DEFAULT_SIMILARITY_THRESHOLD = 0.82;
 
 export type DuplicateKind = 'exact-slug' | 'exact-checksum' | 'near-title';
 
+export interface DuplicatePair {
+  readonly kind: DuplicateKind;
+  readonly leftPath: string;
+  readonly rightPath: string;
+  /** Title similarity in [0, 1]; 1 for exact slug/checksum matches. */
+  readonly score: number;
+  readonly reason: string;
+}
+
+export interface DuplicateReport {
+  readonly pairs: readonly DuplicatePair[];
+  /** Path -> canonical path of the first occurrence in each exact duplicate group. */
+  readonly canonicalByPath: Readonly<Record<string, string>>;
+  readonly totalGroups: number;
+}
+
