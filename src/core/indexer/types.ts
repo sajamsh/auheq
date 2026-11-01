@@ -19,3 +19,9 @@ export interface IndexedDocument {
   /** File size in bytes (when provided). */
   readonly size?: number;
 }
+
+/** Default similarity threshold used to flag near-duplicate titles. */
+export const DEFAULT_SIMILARITY_THRESHOLD = 0.82;
+
+export type DuplicateKind = 'exact-slug' | 'exact-checksum' | 'near-title';
+
