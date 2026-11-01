@@ -41,3 +41,14 @@ export interface DuplicateReport {
   readonly totalGroups: number;
 }
 
+export interface ContentIndex {
+  readonly version: number;
+  readonly generatedAt: string;
+  readonly count: number;
+  readonly documents: readonly IndexedDocument[];
+  readonly bySlug: Readonly<Record<string, readonly string[]>>;
+  readonly byCategory: Readonly<Record<string, readonly string[]>>;
+  readonly byTag: Readonly<Record<string, readonly string[]>>;
+  readonly duplicates: DuplicateReport;
+}
+
