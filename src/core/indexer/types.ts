@@ -1,0 +1,21 @@
+/** Content index and duplicate detection domain types. */
+
+import type { ClassificationResult } from '../classifier/index.ts';
+import type { FilenameMetadata } from '../metadata/types.ts';
+
+export interface IndexedDocument {
+  /** Stable POSIX path relative to the workspace root. */
+  readonly path: string;
+  /** Normalized slug derived from the filename stem. */
+  readonly slug: string;
+  /** Searchable tokens extracted from the slug. */
+  readonly tokens: readonly string[];
+  /** Parsed filename metadata. */
+  readonly metadata: FilenameMetadata;
+  /** Category and tag classification. */
+  readonly classification: ClassificationResult;
+  /** SHA-256 content checksum (when provided). */
+  readonly checksum?: string;
+  /** File size in bytes (when provided). */
+  readonly size?: number;
+}
