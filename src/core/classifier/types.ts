@@ -17,3 +17,15 @@ export interface CategoryRule {
 }
 
 /** Result of classifying a single metadata record. */
+export interface ClassificationResult {
+  readonly category: ContentCategory;
+  /** Sorted, de-duplicated tags (category tag, topic prefix, source, year, rule tags). */
+  readonly tags: readonly string[];
+  /** Confidence in [0, 1]; 0 means no keyword rule matched. */
+  readonly confidence: number;
+  /** Identifiers of the rules that matched, in deterministic order. */
+  readonly matchedRules: readonly string[];
+}
+
+/** Input accepted by the classifier (metadata or raw filename). */
+export type ClassifiableInput = FilenameMetadata | string;
