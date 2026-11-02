@@ -52,3 +52,23 @@ export interface ContentIndex {
   readonly duplicates: DuplicateReport;
 }
 
+export interface IndexQuery {
+  /** Exact slug match (case/format normalized). */
+  readonly slug?: string;
+  /** Full-text token or substring match across slugs, themes and tags. */
+  readonly query?: string;
+  /** Restrict results to a category. */
+  readonly category?: string;
+  /** Require all listed tags. */
+  readonly tags?: readonly string[];
+  /** Maximum number of returned documents (default: 50). */
+  readonly limit?: number;
+  /** Offset into the result list (default: 0). */
+  readonly offset?: number;
+}
+
+export interface IndexQueryResult {
+  readonly total: number;
+  readonly items: readonly IndexedDocument[];
+}
+
