@@ -15,3 +15,18 @@ export interface OrganizeOperation {
   /** Associated duplicate pair count, when relevant. */
   readonly duplicateCount?: number;
 }
+
+export interface OrganizePlan {
+  readonly version: number;
+  readonly generatedAt: string;
+  readonly dryRun: true;
+  readonly total: number;
+  readonly operations: readonly OrganizeOperation[];
+  readonly summary: {
+    readonly rename: number;
+    readonly categorize: number;
+    readonly keep: number;
+    readonly conflict: number;
+  };
+  readonly duplicatePairs: readonly import('../indexer/index.ts').DuplicatePair[];
+}
