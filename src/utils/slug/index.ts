@@ -27,3 +27,32 @@ const ALLOWED_PATTERN = /[^\p{L}\p{M}\p{N}]+/gu;
  * Steps: Unicode NFKC -> strip invisible/combining marks -> case fold ->
  * separators -> single delimiter -> trim. Empty/invalid input yields `''`.
  */
+export function normalizeSlug(input: string, options: SlugOptions = {}): string {
+  if (typeof input !== 'string' || input.length === 0) {
+    return '';
+  }
+  const maxLength = Number.isInteger(options.maxLength) && (options.maxLength as number) > 0
+    ? (options.maxLength as number)
+    : DEFAULT_MAX_LENGTH;
+  const separator = typeof options.separator === 'string' && options.separator.length > 0
+    ? options.separator
+    : DEFAULT_SEPARATOR;
+
+  let text = input.normalize('NFKC').replace(INVISIBLE_PATTERN, '');
+  if (!options.keepDiacritics) {
+    text = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  text = text
+    .toLowerCase()
+    .replace(SEPARATOR_PATTERN, separator)
+    .replace(ALLOWED_PATTERN, separator)
+    .replace(new RegExp(`${escapeRegExp(separator)}{2,}`, 'g'), separator)
+    .replace(new RegExp(`^${escapeRegExp(separator)}+|${escapeRegExp(separator)}+$`, 'g'), '');
+
+  const chars = Array.from(text);
+  if (chars.length <= maxLength) {
+    return text;
+  }
+  const clipped = chars.slice(0, maxLength).join('').replace(new RegExp(`${escapeRegExp(separator)}+$`, ''), '');
+  return clipped || text.slice(0, maxLength);
+}
