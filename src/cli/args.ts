@@ -1,6 +1,6 @@
 /** Lightweight argument parsing for the CLI. */
 
-export type CommandName = 'plan' | 'migrate' | 'verify' | 'help';
+export type CommandName = 'plan' | 'organize' | 'index' | 'migrate' | 'verify' | 'help';
 
 export interface CliOptions {
   readonly command: CommandName;
