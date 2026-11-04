@@ -104,3 +104,29 @@ export function editDistance(a: string, b: string): number {
   }
   return previous[right.length];
 }
+
+/** Similarity in [0, 1] between two normalized slugs (edit distance + token overlap). */
+export function slugSimilarity(a: string, b: string): number {
+  const left = typeof a === 'string' ? a.trim() : '';
+  const right = typeof b === 'string' ? b.trim() : '';
+  if (left.length === 0 && right.length === 0) {
+    return 1;
+  }
+  if (left.length === 0 || right.length === 0) {
+    return 0;
+  }
+  if (left === right) {
+    return 1;
+  }
+  const maxChars = Math.max(Array.from(left).length, Array.from(right).length);
+  const distance = editDistance(left, right);
+  const charScore = 1 - distance / maxChars;
+
+  const tokensA = slugTokens(left);
+  const tokensB = slugTokens(right);
+  const setB = new Set(tokensB);
+  const shared = tokensA.filter((token) => setB.has(token)).length;
+  const tokenScore = shared / Math.max(tokensA.length, tokensB.length, 1);
+
+  return Math.max(0, Math.min(1, charScore * 0.7 + tokenScore * 0.3));
+}
