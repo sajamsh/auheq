@@ -39,3 +39,9 @@ export const DEFAULT_CATEGORY_RULES: readonly CategoryRule[] = [
     weight: 1,
   },
 ];
+
+export const CATEGORY_ORDER: readonly ContentCategory[] = ['lottery', 'entertainment', 'finance', 'general'];
+
+export function isContentCategory(value: unknown): value is ContentCategory {
+  return typeof value === 'string' && Object.hasOwn(CATEGORY_LABELS, value);
+}
