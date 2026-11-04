@@ -56,3 +56,26 @@ export function normalizeSlug(input: string, options: SlugOptions = {}): string 
   const clipped = chars.slice(0, maxLength).join('').replace(new RegExp(`${escapeRegExp(separator)}+$`, ''), '');
   return clipped || text.slice(0, maxLength);
 }
+
+/** Escape regex metacharacters in a literal separator. */
+export function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Derive a slug from a filename by removing its final extension. */
+export function slugFromFilename(filename: string, options: SlugOptions = {}): string {
+  if (typeof filename !== 'string' || filename.length === 0) {
+    return '';
+  }
+  const extMatch = /(?:\.[^./\\]+)+$/.exec(filename);
+  const stem = extMatch ? filename.slice(0, filename.length - extMatch[0].length) : filename;
+  return normalizeSlug(stem, options);
+}
+
+/** Split a normalized slug into searchable tokens (drops empty segments). */
+export function slugTokens(slug: string): readonly string[] {
+  if (typeof slug !== 'string') {
+    return [];
+  }
+  return Array.from(new Set(slug.split(/[-_\s]+/u).filter(Boolean)));
+}
