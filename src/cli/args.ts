@@ -14,7 +14,7 @@ export interface CliOptions {
   readonly category?: string;
 }
 
-const COMMANDS: readonly CommandName[] = ['plan', 'migrate', 'verify', 'help'];
+const COMMANDS: readonly CommandName[] = ['plan', 'organize', 'index', 'migrate', 'verify', 'help'];
 
 export class CliArgError extends Error {
   constructor(message: string) {
