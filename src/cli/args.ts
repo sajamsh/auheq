@@ -76,6 +76,8 @@ export function usageText(): string {
     '  --root <dir>       Workspace root (default: current working directory)',
     '  --config <path>    Config file relative to root (default: config/default.json)',
     '  --manifest <path>  Manifest path override relative to root',
+    '  --find <title>     Locate a document by title, slug or path (`index`)',
+    '  --category <name>  Restrict the organize plan to one category',
     '  --dry-run          Preview migration without moving files',
   ].join('\n');
 }
