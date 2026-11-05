@@ -28,6 +28,8 @@ export function parseArgs(argv: readonly string[]): CliOptions {
   let rootDir = process.cwd();
   let configPath = 'config/default.json';
   let manifestPath: string | undefined;
+  let find: string | undefined;
+  let category: string | undefined;
   let dryRun = false;
 
   for (let i = 0; i < argv.length; i++) {
