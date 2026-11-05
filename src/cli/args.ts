@@ -8,6 +8,10 @@ export interface CliOptions {
   readonly configPath: string;
   readonly manifestPath?: string;
   readonly dryRun: boolean;
+  /** Optional exact title/slug/path lookup for the `index` command. */
+  readonly find?: string;
+  /** Optional category filter for the `organize` command. */
+  readonly category?: string;
 }
 
 const COMMANDS: readonly CommandName[] = ['plan', 'migrate', 'verify', 'help'];
