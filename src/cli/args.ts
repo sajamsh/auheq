@@ -41,7 +41,9 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       }
       if (arg === '--root') rootDir = value;
       else if (arg === '--config') configPath = value;
-      else manifestPath = value;
+      else if (arg === '--manifest') manifestPath = value;
+      else if (arg === '--find') find = value;
+      else category = value;
     } else if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === '--help' || arg === '-h') {
