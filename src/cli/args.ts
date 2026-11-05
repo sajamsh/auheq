@@ -57,7 +57,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       throw new CliArgError(`Unexpected argument: ${arg}`);
     }
   }
-  return { command, rootDir, configPath, manifestPath, dryRun };
+  return { command, rootDir, configPath, manifestPath, find, category, dryRun };
 }
 
 export function usageText(): string {
