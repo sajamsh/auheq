@@ -34,7 +34,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--root' || arg === '--config' || arg === '--manifest') {
+    if (arg === '--root' || arg === '--config' || arg === '--manifest' || arg === '--find' || arg === '--category') {
       const value = argv[++i];
       if (!value || value.startsWith('--')) {
         throw new CliArgError(`Missing value for ${arg}`);
