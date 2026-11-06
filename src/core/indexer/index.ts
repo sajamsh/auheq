@@ -27,3 +27,12 @@ export interface BuildIndexOptions extends ClassifyOptions, DuplicateOptions {
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
+
+/** Compute a normalized slug for a document path using its basename. */
+export function slugForPath(filePath: string): string {
+  const parts = filePath.replace(/\\/g, '/').split('/');
+  const filename = parts[parts.length - 1] ?? '';
+  return normalizeSlug(filename.replace(/(?:\.[^.]+)+$/, ''));
+}
+
+/** Build a deterministic content index from a list of source records. */
