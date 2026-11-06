@@ -36,3 +36,56 @@ export function slugForPath(filePath: string): string {
 }
 
 /** Build a deterministic content index from a list of source records. */
+export function buildIndex(sources: readonly IndexedSource[], options: BuildIndexOptions = {}): ContentIndex {
+  const documents: IndexedDocument[] = [];
+  const seenPaths = new Set<string>();
+
+  for (const source of sources) {
+    if (typeof source?.path !== 'string' || source.path.length === 0) {
+      throw new Error('Index source requires a non-empty path');
+    }
+    const normalizedPath = source.path.replace(/\\/g, '/');
+    if (seenPaths.has(normalizedPath)) {
+      throw new Error(`Duplicate path in index sources: ${normalizedPath}`);
+    }
+    seenPaths.add(normalizedPath);
+    const filename = typeof source.filename === 'string' && source.filename.length > 0
+      ? source.filename
+      : (normalizedPath.split('/').pop() ?? '');
+    const metadata = parseMetadata(filename);
+    const slug = normalizeSlug(metadata.stem || slugForPath(normalizedPath));
+    documents.push({
+      path: normalizedPath,
+      slug,
+      tokens: slugTokens(slug),
+      metadata,
+      classification: classify(metadata, options),
+      checksum: source.checksum,
+      size: source.size,
+    });
+  }
+
+  documents.sort((a, b) => compareStrings(a.path, b.path));
+
+  const bySlug: Record<string, string[]> = {};
+  const byCategory: Record<string, string[]> = {};
+  const byTag: Record<string, string[]> = {};
+  for (const doc of documents) {
+    (bySlug[doc.slug] ??= []).push(doc.path);
+    (byCategory[doc.classification.category] ??= []).push(doc.path);
+    for (const tag of doc.classification.tags) {
+      (byTag[tag] ??= []).push(doc.path);
+    }
+  }
+
+  return {
+    version: options.version ?? INDEX_VERSION,
+    generatedAt: (options.generatedAt ?? new Date()).toISOString(),
+    count: documents.length,
+    documents,
+    bySlug,
+    byCategory,
+    byTag,
+    duplicates: detectDuplicates(documents, options),
+  };
+}
