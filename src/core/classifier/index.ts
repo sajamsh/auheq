@@ -69,3 +69,9 @@ export function classify(input: ClassifiableInput, options: ClassifyOptions = {}
     matchedRules: matchedRules.slice().sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
   };
 }
+
+/** Normalize a free-form tag (trim, collapse whitespace, drop empty/invalid). */
+export function normalizeTag(input: unknown): string {
+  if (typeof input !== 'string') return '';
+  return input.normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 64);
+}
