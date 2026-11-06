@@ -89,3 +89,20 @@ export function buildIndex(sources: readonly IndexedSource[], options: BuildInde
     duplicates: detectDuplicates(documents, options),
   };
 }
+
+/** Resolve a title or path to one or more indexed documents, prioritizing exact slug matches. */
+export function findDocuments(index: ContentIndex, titleOrPath: string): readonly IndexedDocument[] {
+  const needle = typeof titleOrPath === 'string' ? titleOrPath.trim() : '';
+  if (!needle) return [];
+  const normalized = normalizeSlug(needle);
+  const candidates = index.documents.filter((doc) =>
+    doc.path === needle
+    || doc.slug === normalized
+    || doc.metadata.theme === needle
+    || doc.slug.includes(normalized),
+  );
+  const exact = candidates.filter((doc) => doc.slug === normalized || doc.path === needle);
+  return exact.length > 0 ? exact : candidates;
+}
+
+/** Query the index by slug, keywords, category and tags. */
