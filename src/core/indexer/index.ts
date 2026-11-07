@@ -106,3 +106,43 @@ export function findDocuments(index: ContentIndex, titleOrPath: string): readonl
 }
 
 /** Query the index by slug, keywords, category and tags. */
+export function queryIndex(index: ContentIndex, query: IndexQuery = {}): IndexQueryResult {
+  const limit = Number.isInteger(query.limit) && (query.limit as number) >= 0 ? (query.limit as number) : 50;
+  const offset = Number.isInteger(query.offset) && (query.offset as number) >= 0 ? (query.offset as number) : 0;
+  const slugFilter = typeof query.slug === 'string' ? normalizeSlug(query.slug) : '';
+  const categoryFilter = typeof query.category === 'string' ? query.category.trim().toLowerCase() : '';
+  const requiredTags = (query.tags ?? []).map((tag) => tag.trim().toLowerCase()).filter(Boolean);
+  const terms = typeof query.query === 'string'
+    ? normalizeSlug(query.query).split('-').filter(Boolean)
+    : [];
+
+  let matches = index.documents.filter((doc) => {
+    if (slugFilter && doc.slug !== slugFilter && !doc.slug.includes(slugFilter)) return false;
+    if (categoryFilter && doc.classification.category !== categoryFilter) return false;
+    if (requiredTags.length > 0) {
+      const tags = new Set(doc.classification.tags.map((tag) => tag.toLowerCase()));
+      if (!requiredTags.every((tag) => tags.has(tag))) return false;
+    }
+    if (terms.length > 0) {
+      const haystack = normalizeSlug(`${doc.slug} ${doc.metadata.theme} ${doc.classification.tags.join(' ')}`);
+      if (!terms.every((term) => haystack.includes(term))) return false;
+    }
+    return true;
+  });
+
+  // Exact slug matches rank first, then shorter/more specific slugs, then path order.
+  matches = matches.slice().sort((a, b) => {
+    if (slugFilter) {
+      const aExact = a.slug === slugFilter ? 0 : 1;
+      const bExact = b.slug === slugFilter ? 0 : 1;
+      if (aExact !== bExact) return aExact - bExact;
+    }
+    if (a.slug.length !== b.slug.length) return a.slug.length - b.slug.length;
+    return compareStrings(a.path, b.path);
+  });
+
+  return {
+    total: matches.length,
+    items: matches.slice(offset, offset + limit),
+  };
+}
