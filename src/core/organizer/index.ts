@@ -26,3 +26,21 @@ export function categoryDirectory(category: string): string {
 }
 
 /** Build a target path inside the category directory, preserving the file extension. */
+export function proposeTargetPath(
+  originalPath: string,
+  category: string,
+  slug: string,
+  options: Pick<OrganizeOptions, 'categoryRoot' | 'renameBySlug'> = {},
+): string {
+  const root = (options.categoryRoot ?? 'content/2026').replace(/\\/g, '/').replace(/\/+$/, '');
+  const segments = originalPath.replace(/\\/g, '/').split('/');
+  const originalName = segments[segments.length - 1] ?? '';
+  const extMatch = /(?:\.[^./\\]+)+$/.exec(originalName);
+  const extension = extMatch ? extMatch[0] : '';
+  const filename = options.renameBySlug === false
+    ? originalName
+    : `${normalizeSlug(slug, { maxLength: 80 }) || 'untitled'}${extension || '.md'}`;
+  return `${root}/${categoryDirectory(category)}/${filename}`;
+}
+
+/** Build a dry-run plan showing proposed renames and categorizations without touching files. */
