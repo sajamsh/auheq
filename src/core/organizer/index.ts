@@ -44,3 +44,95 @@ export function proposeTargetPath(
 }
 
 /** Build a dry-run plan showing proposed renames and categorizations without touching files. */
+export function buildOrganizePlan(
+  sources: readonly IndexedSource[],
+  options: OrganizeOptions = {},
+): OrganizePlan {
+  const index: ContentIndex = buildIndex(sources, options);
+  const duplicateCounts = new Map<string, number>();
+  for (const pair of index.duplicates.pairs) {
+    if (pair.kind !== 'near-title') {
+      duplicateCounts.set(pair.leftPath, (duplicateCounts.get(pair.leftPath) ?? 0) + 1);
+      duplicateCounts.set(pair.rightPath, (duplicateCounts.get(pair.rightPath) ?? 0) + 1);
+    }
+  }
+
+  const rawOperations: OrganizeOperation[] = [];
+  for (const doc of index.documents) {
+    const category = doc.classification.category;
+    const targetPath = proposeTargetPath(doc.path, category, doc.slug, options);
+    const duplicateCount = duplicateCounts.get(doc.path) ?? 0;
+    const directory = targetPath.slice(0, targetPath.lastIndexOf('/'));
+    const currentDirectory = doc.path.includes('/') ? doc.path.slice(0, doc.path.lastIndexOf('/')) : '';
+    const inCategory = directory === currentDirectory;
+    const nameMatches = doc.path.split('/').pop() === targetPath.split('/').pop();
+    const collision = index.documents.some((other) => other.path !== doc.path && other.path === targetPath);
+
+    let kind: OrganizeOperation['kind'];
+    let reason: string;
+    if (collision) {
+      kind = 'conflict';
+      reason = 'Target path collides with an existing indexed document';
+    } else if (duplicateCount > 0) {
+      kind = 'conflict';
+      reason = `${duplicateCount} exact duplicate(s) detected; manual review required`;
+    } else if (inCategory && nameMatches) {
+      kind = 'keep';
+      reason = 'Already in target category with canonical name';
+    } else if (inCategory) {
+      kind = 'rename';
+      reason = 'Rename to normalized slug within the same category';
+    } else {
+      kind = 'categorize';
+      reason = `Move to category "${category}"${inCategory || nameMatches ? '' : ' and normalize name'}`;
+    }
+
+    rawOperations.push({
+      kind,
+      originalPath: doc.path,
+      targetPath: kind === 'conflict' ? doc.path : targetPath,
+      category,
+      slug: doc.slug,
+      tags: doc.classification.tags,
+      reason,
+      duplicateCount,
+    });
+  }
+
+  // Detect target-path collisions among planned operations themselves.
+  const claimed = new Map<string, string>();
+  for (const op of rawOperations) {
+    if (op.kind === 'conflict' || op.kind === 'keep') continue;
+    const existing = claimed.get(op.targetPath);
+    if (existing && existing !== op.originalPath) {
+      for (const item of rawOperations) {
+        if (item.originalPath === op.originalPath || item.originalPath === existing) {
+          item.kind = 'conflict';
+          item.targetPath = item.originalPath;
+          item.reason = `Planned target collision with "${existing}"`;
+        }
+      }
+    } else {
+      claimed.set(op.targetPath, op.originalPath);
+    }
+  }
+
+  const operations = options.sort === false
+    ? rawOperations
+    : rawOperations.slice().sort((a, b) => comparePaths(a.originalPath, b.originalPath));
+
+  return {
+    version: ORGANIZE_PLAN_VERSION,
+    generatedAt: (options.generatedAt ?? new Date()).toISOString(),
+    dryRun: true,
+    total: operations.length,
+    operations,
+    summary: {
+      rename: operations.filter((o) => o.kind === 'rename').length,
+      categorize: operations.filter((o) => o.kind === 'categorize').length,
+      keep: operations.filter((o) => o.kind === 'keep').length,
+      conflict: operations.filter((o) => o.kind === 'conflict').length,
+    },
+    duplicatePairs: index.duplicates.pairs,
+  };
+}
