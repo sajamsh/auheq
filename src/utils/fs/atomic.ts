@@ -149,3 +149,39 @@ export function removeIfExists(filePath: string): void {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 }
+
+/** Remove leftover temporary files created by previous interrupted runs. */
+export function cleanStaleTemps(directory: string, prefix = '.tmp-'): readonly string[] {
+  if (!fs.existsSync(directory)) return [];
+  const removed: string[] = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isFile() && (entry.name.includes('.tmp-') || entry.name.startsWith(prefix))) {
+      const full = path.join(directory, entry.name);
+      fs.rmSync(full, { force: true });
+      removed.push(full);
+    }
+  }
+  return removed;
+}
+
+function syncFile(filePath: string): void {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function syncDirectory(directory: string): void {
+  try {
+    const fd = fs.openSync(directory, 'r');
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    // Some filesystems (notably Windows) reject directory fsync; the rename itself is still atomic.
+  }
+}
