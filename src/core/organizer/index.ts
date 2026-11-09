@@ -136,3 +136,17 @@ export function buildOrganizePlan(
     duplicatePairs: index.duplicates.pairs,
   };
 }
+
+/** Render a human-readable dry-run table of planned operations. */
+export function formatOrganizePlan(plan: OrganizePlan): readonly string[] {
+  const lines = [
+    `Dry-run organize plan: ${plan.total} file(s)`,
+    `  categorize: ${plan.summary.categorize}, rename: ${plan.summary.rename}, keep: ${plan.summary.keep}, conflict: ${plan.summary.conflict}`,
+    `  duplicate pairs: ${plan.duplicatePairs.length}`,
+  ];
+  for (const op of plan.operations) {
+    if (op.kind === 'keep') continue;
+    lines.push(`  [${op.kind}] ${op.originalPath} -> ${op.targetPath} (${op.category})`);
+  }
+  return lines;
+}
