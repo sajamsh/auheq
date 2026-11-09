@@ -116,3 +116,36 @@ export function atomicMoveFile(
     throw new AtomicFsError(`Atomic move failed (${source} -> ${target}): ${(error as Error).message}`, error);
   }
 }
+
+/** Rename a file across platforms where `renameSync` fails when the destination exists. */
+export function renameOverwrite(source: string, target: string): void {
+  try {
+    fs.renameSync(source, target);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'EEXIST' && code !== 'EPERM' && code !== 'EACCES') {
+      throw error;
+    }
+    // Only remove the destination for the EEXIST case; EPERM may indicate a locked file.
+    if (code !== 'EEXIST') throw error;
+    fs.rmSync(target, { force: true });
+    fs.renameSync(source, target);
+  }
+}
+
+/** Restore a backup file to its original location, removing partial state first. */
+export function restoreBackup(backupPath: string, target: string): void {
+  if (!fs.existsSync(backupPath)) {
+    throw new AtomicFsError(`Backup file not found: ${backupPath}`);
+  }
+  renameOverwrite(backupPath, target);
+}
+
+/** Remove a file if it exists, ignoring ENOENT. */
+export function removeIfExists(filePath: string): void {
+  try {
+    fs.rmSync(filePath, { force: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
