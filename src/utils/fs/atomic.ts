@@ -83,3 +83,36 @@ export function atomicWriteFile(
     throw new AtomicFsError(`Atomic write failed for ${target}: ${(error as Error).message}`, error);
   }
 }
+
+/** Replace `target` with `source` using an atomic rename, optionally backing up `target` first. */
+export function atomicMoveFile(
+  source: string,
+  target: string,
+  options: Pick<AtomicWriteOptions, 'backup' | 'backupSuffix' | 'sync' | 'recursive'> = {},
+): { backupPath?: string } {
+  const { backup = false, backupSuffix = '.bak', sync = true, recursive = true } = options;
+  if (!fs.existsSync(source)) {
+    throw new AtomicFsError(`Source file does not exist: ${source}`);
+  }
+  if (recursive) ensureParentDir(target);
+  let backupPath: string | undefined;
+  if (fs.existsSync(target)) {
+    if (!backup) {
+      throw new AtomicFsError(`Target already exists: ${target}`);
+    }
+    backupPath = `${target}${backupSuffix}`;
+    fs.copyFileSync(target, backupPath);
+    if (sync) syncFile(backupPath);
+  }
+  try {
+    renameOverwrite(source, target);
+    if (sync) syncDirectory(path.dirname(target));
+    if (sync) syncDirectory(path.dirname(source));
+    return { backupPath };
+  } catch (error) {
+    if (backupPath) {
+      restoreBackup(backupPath, target);
+    }
+    throw new AtomicFsError(`Atomic move failed (${source} -> ${target}): ${(error as Error).message}`, error);
+  }
+}
