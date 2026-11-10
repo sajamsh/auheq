@@ -85,3 +85,50 @@ export function readLogFile(filePath: string): LogRecord[] {
     .map(parseLogLine);
 }
 
+export function createLogger(options: LoggerOptions = {}): Logger {
+  const runId = options.runId ?? createRunId();
+  const level = options.level ?? 'info';
+  const context = sanitizeFields(options.context ?? {});
+  const sink = options.sink ?? (options.filePath
+    ? (line: string) => appendAtomicLine(options.filePath as string, line)
+    : undefined);
+
+  function emit(
+    logLevel: LogLevel,
+    event: string,
+    fields: Record<string, unknown> = {},
+    message?: string,
+    extraContext: Record<string, unknown> = {},
+  ): LogRecord {
+    const safeFields = sanitizeFields({ ...extraContext, ...fields });
+    const record: LogRecord = {
+      timestamp: new Date().toISOString(),
+      level: logLevel,
+      runId,
+      event,
+      ...safeFields,
+      ...(message ? { message } : {}),
+    };
+    if (LOG_LEVELS[logLevel] >= LOG_LEVELS[level] && sink) {
+      sink(serializeRecord(record), record);
+    }
+    return record;
+  }
+
+  return {
+    runId,
+    level,
+    log: (lvl, event, fields, message) => emit(lvl, event, fields, message, context),
+    debug: (event, fields, message) => emit('debug', event, fields, message, context),
+    info: (event, fields, message) => emit('info', event, fields, message, context),
+    warn: (event, fields, message) => emit('warn', event, fields, message, context),
+    error: (event, fields, message) => emit('error', event, fields, message, context),
+    child: (childContext) => createLogger({
+      runId,
+      level,
+      filePath: options.filePath,
+      sink,
+      context: { ...context, ...sanitizeFields(childContext) },
+    }),
+  };
+}
