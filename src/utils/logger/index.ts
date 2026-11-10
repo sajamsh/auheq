@@ -56,3 +56,24 @@ export function sanitizeFields(fields: Record<string, unknown>): Record<string, 
   }
   return result;
 }
+
+export function serializeRecord(record: LogRecord): string {
+  return JSON.stringify(record);
+}
+
+export function parseLogLine(line: string): LogRecord {
+  const parsed: unknown = JSON.parse(line);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Log line must be a JSON object');
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj.runId !== 'string' || typeof obj.event !== 'string' || typeof obj.timestamp !== 'string') {
+    throw new Error('Log line is missing runId, event or timestamp');
+  }
+  if (!['debug', 'info', 'warn', 'error'].includes(String(obj.level))) {
+    throw new Error(`Invalid log level: ${String(obj.level)}`);
+  }
+  return obj as unknown as LogRecord;
+}
+
+/** Read and parse a JSON-lines log file, skipping blank lines. */
