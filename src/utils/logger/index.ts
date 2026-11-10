@@ -77,3 +77,11 @@ export function parseLogLine(line: string): LogRecord {
 }
 
 /** Read and parse a JSON-lines log file, skipping blank lines. */
+export function readLogFile(filePath: string): LogRecord[] {
+  if (!fs.existsSync(filePath)) return [];
+  return fs.readFileSync(filePath, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0)
+    .map(parseLogLine);
+}
+
