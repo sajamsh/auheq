@@ -19,3 +19,29 @@ export function assertSafeRunId(runId: string): string {
 }
 
 /** Append a single line to a log file via an atomic write of the accumulated content. */
+export function appendAtomicLine(filePath: string, line: string): void {
+  ensureParentDir(filePath);
+  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
+  const prefix = existing.length > 0 && !existing.endsWith('\n') ? '\n' : '';
+  const tempPath = tempPathFor(filePath);
+  try {
+    const fd = fs.openSync(tempPath, 'wx');
+    try {
+      fs.writeFileSync(fd, `${existing}${prefix}${line}\n`, 'utf8');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    try {
+      fs.renameSync(tempPath, filePath);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EEXIST' && code !== 'EPERM' && code !== 'EACCES') throw error;
+      fs.rmSync(filePath, { force: true });
+      fs.renameSync(tempPath, filePath);
+    }
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true });
+    throw error;
+  }
+}
