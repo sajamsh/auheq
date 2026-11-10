@@ -21,3 +21,38 @@ export interface LogRecord {
   readonly [field: string]: unknown;
 }
 
+export interface LoggerOptions {
+  readonly runId?: string;
+  readonly level?: LogLevel;
+  /** Optional file path receiving newline-delimited JSON records. */
+  readonly filePath?: string;
+  /** Optional custom sink (defaults to writing to filePath when provided). */
+  readonly sink?: (line: string, record: LogRecord) => void;
+  /** Shared context merged into every record emitted by this logger. */
+  readonly context?: Readonly<Record<string, unknown>>;
+}
+
+export interface Logger {
+  readonly runId: string;
+  readonly level: LogLevel;
+  log(level: LogLevel, event: string, fields?: Record<string, unknown>, message?: string): LogRecord;
+  debug(event: string, fields?: Record<string, unknown>, message?: string): LogRecord;
+  info(event: string, fields?: Record<string, unknown>, message?: string): LogRecord;
+  warn(event: string, fields?: Record<string, unknown>, message?: string): LogRecord;
+  error(event: string, fields?: Record<string, unknown>, message?: string): LogRecord;
+  child(context: Record<string, unknown>): Logger;
+}
+
+/** Redact obviously sensitive keys before serializing a log record. */
+const REDACTED_KEYS = /^(password|secret|token|authorization|api[-_]?key|credential)s?$/i;
+
+export function sanitizeFields(fields: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (REDACTED_KEYS.test(key) || value === undefined) continue;
+    result[key] = value instanceof Error
+      ? { name: value.name, message: value.message, stack: value.stack }
+      : value;
+  }
+  return result;
+}
