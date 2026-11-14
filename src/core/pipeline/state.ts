@@ -36,3 +36,18 @@ export interface RunState {
   readonly rolledBackAt?: string;
 }
 
+export interface StateStore {
+  readonly filePath: string;
+  readonly runId: string;
+  read(): RunState | null;
+  start(manifestChecksum?: string): RunState;
+  append(entry: JournalEntry): RunState;
+  finish(status: 'completed' | 'failed', error?: string): RunState;
+  markRolledBack(): RunState;
+  clear(): void;
+}
+
+export function statePathFor(rootDir: string): string {
+  return path.join(rootDir, STATE_FILENAME);
+}
+
