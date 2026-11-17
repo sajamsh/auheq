@@ -51,3 +51,62 @@ export function statePathFor(rootDir: string): string {
   return path.join(rootDir, STATE_FILENAME);
 }
 
+export function validateRunState(input: unknown): RunState {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('Pipeline state must be a JSON object');
+  }
+  const s = input as Record<string, unknown>;
+  if (s.version !== STATE_VERSION) {
+    throw new Error(`Unsupported pipeline state version: ${String(s.version)}`);
+  }
+  if (typeof s.runId !== 'string') {
+    throw new Error('Pipeline state is missing runId');
+  }
+  assertSafeRunId(s.runId);
+  if (!['plan', 'migrate', 'organize', 'index', 'verify'].includes(String(s.command))) {
+    throw new Error(`Invalid pipeline state command: ${String(s.command)}`);
+  }
+  if (!['started', 'completed', 'failed', 'rolled_back'].includes(String(s.status))) {
+    throw new Error(`Invalid pipeline state status: ${String(s.status)}`);
+  }
+  if (typeof s.startedAt !== 'string' || typeof s.updatedAt !== 'string') {
+    throw new Error('Pipeline state is missing timestamps');
+  }
+  if (!Array.isArray(s.entries)) {
+    throw new Error('Pipeline state entries must be an array');
+  }
+  const entries: JournalEntry[] = s.entries.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error(`Pipeline state entry #${index} must be an object`);
+    }
+    const e = item as Record<string, unknown>;
+    if (typeof e.originalPath !== 'string' || typeof e.newPath !== 'string' || typeof e.checksum !== 'string') {
+      throw new Error(`Pipeline state entry #${index} is missing path or checksum`);
+    }
+    if (typeof e.size !== 'number' || !Number.isInteger(e.size) || e.size < 0) {
+      throw new Error(`Pipeline state entry #${index} has an invalid size`);
+    }
+    return {
+      originalPath: e.originalPath,
+      newPath: e.newPath,
+      backedUp: e.backedUp === true,
+      ...(typeof e.backupPath === 'string' ? { backupPath: e.backupPath } : {}),
+      checksum: e.checksum,
+      size: e.size,
+    };
+  });
+  return {
+    version: STATE_VERSION,
+    runId: s.runId,
+    command: s.command as PipelineCommand,
+    status: s.status as RunStatus,
+    startedAt: s.startedAt,
+    updatedAt: s.updatedAt,
+    ...(typeof s.manifestChecksum === 'string' ? { manifestChecksum: s.manifestChecksum } : {}),
+    entries,
+    ...(typeof s.error === 'string' ? { error: s.error } : {}),
+    ...(typeof s.rolledBackAt === 'string' ? { rolledBackAt: s.rolledBackAt } : {}),
+  };
+}
+
+/** Read the current state file; returns null when absent, throws on corrupt state. */
