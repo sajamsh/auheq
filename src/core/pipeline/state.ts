@@ -110,3 +110,26 @@ export function validateRunState(input: unknown): RunState {
 }
 
 /** Read the current state file; returns null when absent, throws on corrupt state. */
+export function readRunState(rootDir: string): RunState | null {
+  const filePath = statePathFor(rootDir);
+  if (!fs.existsSync(filePath)) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (error) {
+    throw new Error(`Invalid pipeline state JSON: ${(error as Error).message}`);
+  }
+  return validateRunState(parsed);
+}
+
+/** Compute a stable digest identifying the manifest content for idempotency comparisons. */
+export function fingerprintManifest(manifest: ContentManifest): string {
+  return hashBytes(Buffer.from(JSON.stringify({
+    algorithm: manifest.algorithm,
+    sourceRoot: manifest.sourceRoot,
+    targetDir: manifest.targetDir,
+    entries: manifest.entries.map((e) => [e.originalPath, e.newPath, e.checksum, e.size]),
+  }), 'utf8'));
+}
+
+/** Create a state store backed by an atomically updated JSON file. */
