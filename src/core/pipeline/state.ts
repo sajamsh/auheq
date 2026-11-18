@@ -133,3 +133,57 @@ export function fingerprintManifest(manifest: ContentManifest): string {
 }
 
 /** Create a state store backed by an atomically updated JSON file. */
+export function createStateStore(
+  rootDir: string,
+  command: PipelineCommand,
+  options: { readonly runId?: string; readonly manifestChecksum?: string } = {},
+): StateStore {
+  const filePath = statePathFor(rootDir);
+  const runId = assertSafeRunId(options.runId ?? createRunId());
+  let current: RunState = {
+    version: STATE_VERSION,
+    runId,
+    command,
+    status: 'started',
+    startedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ...(options.manifestChecksum ? { manifestChecksum: options.manifestChecksum } : {}),
+    entries: [],
+  };
+
+  const write = (state: RunState): RunState => {
+    atomicWriteFile(filePath, `${JSON.stringify(state, null, 2)}\n`, { backup: true });
+    current = state;
+    return state;
+  };
+
+  return {
+    filePath,
+    runId,
+    read: () => (fs.existsSync(filePath) ? validateRunState(JSON.parse(fs.readFileSync(filePath, 'utf8'))) : null),
+    start: (manifestChecksum) => write({
+      ...current,
+      manifestChecksum: manifestChecksum ?? current.manifestChecksum,
+      status: 'started',
+      updatedAt: new Date().toISOString(),
+    }),
+    append: (entry) => write({
+      ...current,
+      entries: [...current.entries, entry],
+      updatedAt: new Date().toISOString(),
+    }),
+    finish: (status, error) => write({
+      ...current,
+      status,
+      updatedAt: new Date().toISOString(),
+      ...(error ? { error } : {}),
+    }),
+    markRolledBack: () => write({
+      ...current,
+      status: 'rolled_back',
+      rolledBackAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }),
+    clear: () => removeIfExists(filePath),
+  };
+}
