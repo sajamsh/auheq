@@ -148,3 +148,117 @@ export function rollbackJournal(
   }
   return { reverted, failed };
 }
+
+/** Execute a manifest-based migration with atomic moves, backups, rollback and structured logs. */
+export function runTransactionalMigration(options: PipelineOptions): PipelineResult<MigrationResult> {
+  const { rootDir, sourceRoot, targetDir, config, manifestPath } = options;
+  const runId = options.runId ? assertSafeRunId(options.runId) : createRunId();
+  const { logger, lines } = createPipelineLogger(options, runId);
+  const manifest = buildManifest(rootDir, sourceRoot, targetDir, config);
+  const fingerprint = fingerprintManifest(manifest);
+
+  if (!options.force) {
+    const previous = hasCompletedRun(options, manifest, 'migrate');
+    if (previous) {
+      logger.info('migrate.idempotent_skip', { runId: previous.runId, count: manifest.count });
+      return { runId, status: 'skipped', idempotentHit: true, state: previous, logs: lines };
+    }
+  }
+
+  const store = options.stateStore ?? createStateStore(rootDir, 'migrate', { runId, manifestChecksum: fingerprint });
+  store.start(fingerprint);
+  const expected = new Map(manifest.entries.map((entry) => [entry.originalPath, entry]));
+  const results: MigrationResult['items'] = [];
+  let moved = 0;
+  let alreadyMigrated = 0;
+
+  try {
+    ensureParentDir(targetDir);
+    const algorithm = config.manifest.algorithm;
+    for (const entry of manifest.entries) {
+      const sourceAbs = resolveWithin(rootDir, entry.originalPath);
+      const targetAbs = resolveWithin(rootDir, entry.newPath);
+
+      if (!fs.existsSync(sourceAbs)) {
+        if (fs.existsSync(targetAbs)) {
+          if (hashFile(targetAbs, algorithm) !== entry.checksum) {
+            throw new PipelineError(`Already-migrated file checksum differs: ${entry.newPath}`);
+          }
+          alreadyMigrated++;
+          results.push({ ...entry, action: 'already-migrated' });
+          logger.info('migrate.already_migrated', { originalPath: entry.originalPath, newPath: entry.newPath });
+          continue;
+        }
+        throw new PipelineError(`Source file missing: ${entry.originalPath}`);
+      }
+      if (fs.existsSync(targetAbs)) {
+        throw new PipelineError(`Target file already exists, refusing to overwrite: ${entry.newPath}`);
+      }
+      if (hashFile(sourceAbs, algorithm) !== entry.checksum) {
+        throw new PipelineError(`Source file changed since manifest generation: ${entry.originalPath}`);
+      }
+
+      // Backup the source bytes before moving, so a failed move can be reversed without data loss.
+      const backupPath = `${sourceAbs}${DEFAULT_BACKUP_SUFFIX}`;
+      let backedUp = false;
+      if (fs.existsSync(backupPath)) removeIfExists(backupPath);
+      fs.copyFileSync(sourceAbs, backupPath);
+      backedUp = true;
+
+      const journalEntry: JournalEntry = {
+        originalPath: entry.originalPath,
+        newPath: entry.newPath,
+        backedUp,
+        backupPath: path.relative(rootDir, backupPath).split(path.sep).join('/'),
+        checksum: entry.checksum,
+        size: entry.size,
+      };
+      store.append(journalEntry);
+      try {
+        atomicMoveFile(sourceAbs, targetAbs, { backup: false });
+        removeIfExists(backupPath);
+        moved++;
+        results.push({ ...entry, action: 'moved' });
+        logger.info('migrate.moved', {
+          originalPath: entry.originalPath,
+          newPath: entry.newPath,
+          checksum: entry.checksum,
+          size: entry.size,
+        });
+      } catch (error) {
+        logger.error('migrate.move_failed', { originalPath: entry.originalPath, error: (error as Error).message });
+        throw error;
+      }
+    }
+
+    // Write the manifest atomically with a backup of the previous version.
+    writeManifest(manifestPath, manifest, { backup: true });
+    logger.info('manifest.written', { manifestPath: path.relative(rootDir, manifestPath), count: manifest.count });
+
+    const finalState = store.finish('completed');
+    logger.info('migrate.completed', { runId, moved, alreadyMigrated, total: manifest.count });
+    return { runId, status: 'completed', idempotentHit: false, value: { items: results, dryRun: false, moved, alreadyMigrated }, state: finalState, logs: lines };
+  } catch (error) {
+    const message = (error as Error).message;
+    logger.error('migrate.failed', { error: message, moved, alreadyMigrated });
+    const state = store.finish('failed', message);
+    const rollback = rollbackJournal(rootDir, state, logger);
+    // Rebuild the manifest from the restored filesystem so it never lists rolled-back moves.
+    try {
+      const restored = buildManifest(rootDir, sourceRoot, targetDir, config);
+      writeManifest(manifestPath, restored, { backup: true });
+      logger.info('manifest.reconciled', { count: restored.count });
+    } catch (reconcileError) {
+      logger.error('manifest.reconcile_failed', { error: (reconcileError as Error).message });
+    }
+    store.markRolledBack();
+    logger.warn('migrate.rolled_back', { reverted: rollback.reverted, failures: rollback.failed.length });
+    return {
+      runId,
+      status: 'rolled_back',
+      idempotentHit: false,
+      state: readRunState(rootDir),
+      logs: lines,
+    };
+  }
+}
