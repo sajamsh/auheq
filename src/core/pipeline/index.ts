@@ -307,3 +307,50 @@ export function writeTransactionalIndex(
     return { runId, status: 'rolled_back', idempotentHit: false, state: store.read(), logs: lines };
   }
 }
+
+/** Atomically write an organization plan with a run id and backup of any prior plan. */
+export function writeTransactionalOrganizePlan(
+  options: PipelineOptions,
+  sources: readonly IndexedSource[],
+  organizeOptions: OrganizeOptions = {},
+  outputPath?: string,
+): PipelineResult<OrganizePlan> {
+  const runId = options.runId ? assertSafeRunId(options.runId) : createRunId();
+  const { logger, lines } = createPipelineLogger(options, runId);
+  const plan = buildOrganizePlan(sources, organizeOptions);
+  const destination = outputPath ?? path.join(options.rootDir, 'organize-plan.json');
+  const fingerprint = fingerprintManifest(buildManifest(options.rootDir, options.sourceRoot, options.targetDir, options.config));
+
+  if (!options.force) {
+    const previous = readRunState(options.rootDir);
+    if (previous && previous.status === 'completed' && previous.command === 'organize'
+      && previous.manifestChecksum === fingerprint && fs.existsSync(destination)) {
+      logger.info('organize.idempotent_skip', { runId: previous.runId, total: plan.total });
+      return { runId, status: 'skipped', idempotentHit: true, state: previous, logs: lines };
+    }
+  }
+
+  const store = options.stateStore
+    ? options.stateStore
+    : createStateStore(options.rootDir, 'organize', { runId, manifestChecksum: fingerprint });
+  store.start(fingerprint);
+  try {
+    atomicWriteFile(destination, `${JSON.stringify(plan, null, 2)}\n`, { backup: true });
+    store.finish('completed');
+    logger.info('organize.written', { destination, total: plan.total, conflicts: plan.summary.conflict });
+    return { runId, status: 'completed', idempotentHit: false, value: plan, state: store.read(), logs: lines };
+  } catch (error) {
+    const message = (error as Error).message;
+    logger.error('organize.failed', { error: message });
+    store.finish('failed', message);
+    store.markRolledBack();
+    return { runId, status: 'rolled_back', idempotentHit: false, state: store.read(), logs: lines };
+  }
+}
+
+/** Read the most recent completed/started run state for display or recovery. */
+export function inspectLastRun(rootDir: string): RunState | null {
+  return readRunState(rootDir);
+}
+
+export { expected };
