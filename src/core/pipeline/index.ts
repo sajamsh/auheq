@@ -262,3 +262,48 @@ export function runTransactionalMigration(options: PipelineOptions): PipelineRes
     };
   }
 }
+
+/** Atomically write an index artifact with a correlated run id, backup and idempotency guard. */
+export function writeTransactionalIndex(
+  options: PipelineOptions,
+  sources: readonly IndexedSource[],
+  indexOptions: BuildIndexOptions = {},
+  outputPath?: string,
+): PipelineResult<ContentIndex> {
+  const runId = options.runId ? assertSafeRunId(options.runId) : createRunId();
+  const { logger, lines } = createPipelineLogger(options, runId);
+  const index = buildIndex(sources, indexOptions);
+  const destination = outputPath ?? path.join(options.rootDir, 'content-index.json');
+  const fingerprint = fingerprintManifest(buildManifest(options.rootDir, options.sourceRoot, options.targetDir, options.config));
+
+  if (!options.force) {
+    const previous = readRunState(options.rootDir);
+    if (previous && previous.status === 'completed' && previous.command === 'index'
+      && previous.manifestChecksum === fingerprint && fs.existsSync(destination)) {
+      logger.info('index.idempotent_skip', { runId: previous.runId, count: index.count });
+      return { runId, status: 'skipped', idempotentHit: true, state: previous, logs: lines };
+    }
+  }
+
+  const store = options.stateStore
+    ? options.stateStore
+    : createStateStore(options.rootDir, 'index', { runId, manifestChecksum: fingerprint });
+  store.start(fingerprint);
+  const backupPath = fs.existsSync(destination) ? `${destination}${DEFAULT_BACKUP_SUFFIX}` : undefined;
+  try {
+    atomicWriteFile(destination, `${JSON.stringify(index, null, 2)}\n`, { backup: true });
+    store.finish('completed');
+    logger.info('index.written', { destination, count: index.count, backupCreated: Boolean(backupPath) });
+    return { runId, status: 'completed', idempotentHit: false, value: index, state: store.read(), logs: lines };
+  } catch (error) {
+    const message = (error as Error).message;
+    logger.error('index.failed', { error: message });
+    store.finish('failed', message);
+    store.markRolledBack();
+    if (backupPath && fs.existsSync(backupPath) && !fs.existsSync(destination)) {
+      atomicMoveFile(backupPath, destination, { backup: false });
+      logger.warn('index.restored_backup', { destination });
+    }
+    return { runId, status: 'rolled_back', idempotentHit: false, state: store.read(), logs: lines };
+  }
+}
