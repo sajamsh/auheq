@@ -87,3 +87,29 @@ buildIndex(sources) ──► ContentIndex { documents, bySlug, byCategory, byTa
   └──► buildOrganizePlan(sources) ──► OrganizePlan（纯干跑，不触碰磁盘）
 ```
 
+## 3. 架构决策记录（ADR）
+
+### ADR-001：零依赖、原生 TypeScript 直接运行
+- **状态**：已采纳
+- **背景**：仓库需在没有 npm 安装/构建步骤的环境中长期可复现地迁移与校验内容。
+- **决策**：仅使用 Node.js 内置模块与 erasable TypeScript 语法，由 `node src/cli/index.ts` 直接运行；`scripts/*.mjs` 仅负责定位根目录并转发参数。
+- **后果**：无 `package.json`、无锁文件；要求 Node >= 22.6；跨版本依赖风险为零，但需避免 TypeScript 枚举/命名空间等需擦除编译的特性。
+
+### ADR-002：以原始字节 SHA-256 作为唯一内容身份
+- **状态**：已采纳
+- **背景**：Markdown 文件含 CRLF、BOM、零宽字符及全角字符，文本解码或换行归一化会改变摘要。
+- **决策**：`hashFile` 直接 `fs.readFileSync` 后对 `Buffer` 计算 SHA-256；`verifyFile` 同时校验摘要与字节数；`manifest.algorithm` 仅允许 `sha256`。
+- **后果**：任何字节级改动都会触发 `checksum-mismatch`；跨平台复制不会因换行转换产生假阳性。
+
+### ADR-003：POSIX 相对路径与根目录越界防护
+- **状态**：已采纳
+- **背景**：清单需在 Windows 与 POSIX 之间保持确定性，且配置/清单路径可能来自外部输入。
+- **决策**：清单与索引一律使用 `/` 分隔的相对路径；`resolveWithin` 拒绝绝对路径、NUL 字节与越出 `rootDir` 的路径；`toPosixRelative` 拒绝越界结果；`entries` 按码点排序。
+- **后果**：`originalPath` / `newPath` 可跨机器直接比对，`verifyManifest` 的 `invalid-entry` 能及时暴露恶意条目。
+
+### ADR-004：迁移幂等且拒绝覆盖
+- **状态**：已采纳
+- **背景**：迁移可能中断或被重复执行，目标文件可能已被外部修改。
+- **决策**：源不存在而目标存在时，仅当目标 SHA-256 与清单一致才记为 `already-migrated`；目标已存在且源仍存在时抛出 `Target file already exists, refusing to overwrite`；源字节变化时抛出 `Source file changed since manifest generation`。
+- **后果**：重复运行安全，绝不静默覆盖内容；冲突必须由人工介入。
+
