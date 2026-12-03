@@ -128,3 +128,53 @@ Verified 411 files: OK
 - 程序化干跑规划：`buildOrganizePlan(sources, options)` 返回 `dryRun: true` 的 `OrganizePlan`，配合 `formatOrganizePlan(plan)` 输出可读 diff，不会触碰磁盘。
 - 事务化流水线 `runTransactionalMigration` 没有 `dryRun` 选项；预览请使用 `migrate --dry-run` 或 `plan`。
 
+## 4. content-manifest.json 结构
+
+清单由 `buildManifest` 生成、`writeManifest` 原子写入（临时文件 + rename），`readManifest` / `validateManifest` 严格校验后读取。
+
+```json
+{
+  "version": 1,
+  "generatedAt": "2026-12-26T08:28:47.210Z",
+  "algorithm": "sha256",
+  "sourceRoot": ".",
+  "targetDir": "content/2026",
+  "count": 411,
+  "totalBytes": 1573123,
+  "entries": [
+    {
+      "originalPath": "2026 专项科普一览500官方彩票手机版app--哔哩投稿.md",
+      "newPath": "content/2026/2026 专项科普一览500官方彩票手机版app--哔哩投稿.md",
+      "checksum": "b602801f57b46a685c94a61fef095a6f4d6b67fbd65d03649b4061799ac14e77",
+      "size": 3819
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `version` | 清单结构版本，正整数，当前 `1` |
+| `generatedAt` | ISO-8601 时间戳，必须可被 `Date.parse` 解析 |
+| `algorithm` | 哈希算法，仅 `sha256` |
+| `sourceRoot` / `targetDir` | 生成清单时使用的配置路径（相对根目录） |
+| `count` | 条目数；若缺失则按 `entries.length` 推导 |
+| `totalBytes` | 所有条目 `size` 之和；若缺失则按条目求和推导 |
+| `entries[].originalPath` | 迁移前相对根目录的 POSIX 路径 |
+| `entries[].newPath` | 迁移后相对根目录的 POSIX 路径 |
+| `entries[].checksum` | 文件原始字节的 64 位小写十六进制 SHA-256，不做文本解码或换行转换 |
+| `entries[].size` | 非负整数字节数 |
+
+`entries` 按 `originalPath` 以码点稳定排序，保证重复生成结果确定。`verifyManifest` 会产生以下 `issues[].kind`：
+
+| 类型 | 含义 |
+| --- | --- |
+| `checksum-mismatch` | 文件 SHA-256 与清单不符 |
+| `size-mismatch` | SHA-256 一致但字节数不同（极少见，通常伴随清单伪造） |
+| `duplicate-target` | 多个条目声明了同一个 `newPath` |
+| `missing-entry-file` | 目标与原路径均不存在 |
+| `source-still-exists` | 目标已存在且源文件仍未移走 |
+| `invalid-entry` | 路径越界或条目无法解析 |
+
+迁移前校验允许回退到 `originalPath`（文件尚未移动时视为合法）；迁移完成后若源文件仍存在，则报 `source-still-exists`。
+
