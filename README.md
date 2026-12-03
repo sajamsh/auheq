@@ -178,3 +178,61 @@ Verified 411 files: OK
 
 迁移前校验允许回退到 `originalPath`（文件尚未移动时视为合法）；迁移完成后若源文件仍存在，则报 `source-still-exists`。
 
+## 5. 事务化流水线、日志与回滚
+
+`src/core/pipeline/index.ts` 提供带日志、状态快照和备份的迁移事务：
+
+```ts
+import { loadConfig, resolveConfigPaths, runTransactionalMigration, inspectLastRun } from './src/core/index.ts';
+
+const rootDir = process.cwd();
+const config = loadConfig(rootDir);
+const paths = resolveConfigPaths(rootDir, config);
+const result = runTransactionalMigration({ rootDir, config, ...paths });
+// result.status: 'completed' | 'skipped' | 'rolled_back'
+```
+
+- **状态文件**：`.auheq-state.json`（`STATE_VERSION = 1`），字段包括 `runId`、`command`、`status`（`started` / `completed` / `failed` / `rolled_back`）、`startedAt`、`updatedAt`、`manifestChecksum`、`entries`（`JournalEntry`：`originalPath`、`newPath`、`backedUp`、`backupPath`、`checksum`、`size`）、可选 `error` 与 `rolledBackAt`。
+- **运行日志**：默认 `.auheq-run.jsonl`（`LOG_FILENAME`），可通过 `logPath` 覆盖，逐行 JSON 结构化记录 `runId`、级别、事件与上下文字段；写入失败时降级至内存缓冲，不影响主流程。
+- **幂等跳过**：`hasCompletedRun` 比较 `manifestChecksum = fingerprintManifest(manifest)`，相同指纹且上次 `completed` 时跳过并返回 `status: 'skipped', idempotentHit: true`；传 `force: true` 可强制重跑。
+- **备份**：移动前复制源文件到 `<source>.bak`（`DEFAULT_BACKUP_SUFFIX`），移动成功后删除备份。
+- **自动回滚**：任一步失败时 `rollbackJournal` 按移动逆序恢复：先校验目标文件 SHA-256 未变、源文件不存在，再原子移回并清理备份；随后根据恢复后的磁盘重建清单（带 `.bak` 备份），状态标记为 `rolled_back`。索引与整理规划写入失败时恢复 `<destination>.bak`。
+- **手动检查**：`inspectLastRun(rootDir)` 返回最近一次运行状态；`rollbackJournal(rootDir, state, logger)` 可独立调用。
+- **runId 校验**：`assertSafeRunId` 仅允许 `[A-Za-z0-9][A-Za-z0-9._-]{0,95}`，避免路径注入。
+
+## 6. 错误码与退出码
+
+| 退出码 | 触发条件 | 处理建议 |
+| --- | --- | --- |
+| `0` | 命令成功、`help`、或 `verify` 无问题 | 无需处理 |
+| `1` | 运行期错误：`ConfigError`、`MigrationError`、`PipelineError`、`AtomicFsError`、清单/状态缺失或损坏、路径越界；或 `verify` 报告至少一条 issue | 查看错误详情与 `issues` 列表，参照 `docs/troubleshooting.md` |
+| `2` | CLI 参数错误 `CliArgError`：未知命令、选项缺少值、无法识别的参数 | 运行 `node src/cli/index.ts help` 核对参数 |
+
+`scripts/migrate-content.mjs` 与 `scripts/verify-content.mjs` 透传子进程退出码；仅在进程启动失败时返回 `1`。
+
+常见运行期错误消息（原样摘录）：
+
+- `Configuration file not found: <path>` / `Invalid JSON in <path>`
+- `Manifest not found: <path>` / `Invalid manifest JSON: ...`
+- `Invalid pipeline state JSON: ...` / `Unsupported pipeline state version: ...`
+- `Source file missing: <path>`
+- `Target file already exists, refusing to overwrite: <path>`
+- `Source file changed since manifest generation: <path>`
+- `Already-migrated file checksum differs: <path>`
+- `Path escapes workspace root: <path>` / `Unsafe relative path: <path>`
+
+## 7. 文档与示例索引
+
+- `docs/architecture.md` — 分层架构、核心数据流与架构决策记录（ADR）
+- `docs/content-guidelines.md` — 内容命名规范、slug 归一化、分类与去重规则
+- `docs/troubleshooting.md` — 迁移/校验/回滚故障排查手册
+- `CHANGELOG.md` — 版本变更、破坏性变更与升级步骤
+- `examples/` — 自定义配置、示例说明与可运行的基线检查脚本
+
+## 8. 测试
+
+```bash
+node --test tests/core.test.ts
+```
+
+测试使用 Node 内置 `node:test`，在临时工作区覆盖路径安全、配置校验、清单读写、迁移幂等与篡改检测、CLI 参数与退出码等核心逻辑。
