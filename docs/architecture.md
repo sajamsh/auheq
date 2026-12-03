@@ -39,3 +39,32 @@ tests/core.test.ts           # node:test 单元测试
 
 依赖方向严格单向：`scripts -> src/cli -> src/core -> src/utils`。`src/core/index.ts` 是库使用者的唯一入口；`src/utils` 不反向引用 `src/core`。
 
+## 2. 核心数据流
+
+### 2.1 清单与迁移
+
+```text
+config/default.json
+    │ loadConfig + validateConfig
+    ▼
+resolveConfigPaths(rootDir, config) ──► sourceRoot / targetDir / manifestPath
+    │
+    ▼
+discoverContent(rootDir, sourceRoot, targetDir, config)
+    │  仅扫描 sourceRoot 根层、匹配 yearPrefix + extension 的普通文件
+    │  按 originalPath 码点排序
+    ▼
+buildManifest ──► hashFile（原始字节 sha256）+ stat.size
+    │
+    ├──► writeManifest（tmp + rename）──► content-manifest.json
+    │
+    ├──► executeMigration（简单迁移：校验 checksum -> renameSync）
+    │
+    └──► runTransactionalMigration（生产推荐）：
+           fingerprintManifest -> hasCompletedRun（幂等跳过）
+           -> 每文件：copy .bak -> store.append(JournalEntry)
+           -> atomicMoveFile -> 删除 .bak -> 结构化日志
+           -> writeManifest(backup: true) -> store.finish('completed')
+           失败时：rollbackJournal（逆序校验+移回）-> 重建清单 -> markRolledBack
+```
+
