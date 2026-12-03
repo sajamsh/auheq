@@ -63,3 +63,32 @@ node scripts/verify-content.mjs --help
 
 配置错误统一抛出 `ConfigError`（缺少 `content`/`manifest` 段、字段类型错误、算法不支持、扩展名缺少点号、路径越界等），进程退出码为 `1`。完整配置示例见 `examples/config/custom-config.json`。
 
+## 3. 命令与运行流程
+
+```bash
+node src/cli/index.ts <command> [options]
+```
+
+| 命令 | 作用 | 是否改动文件 |
+| --- | --- | --- |
+| `plan` | 扫描符合条件的基线文件，生成 `content-manifest.json`，但**不移动任何文件** | 仅写清单 |
+| `migrate` | 基于当前扫描结果生成清单并移动文件至 `targetDir`，迁移成功后写清单 | 移动文件 + 写清单 |
+| `verify` | 读取清单，逐个校验目标文件是否存在、字节数与 SHA-256 是否一致 | 只读 |
+| `organize` | 归类/重命名/冲突检测的干跑规划命令（见下方说明） | CLI 当前按 `verify` 路径执行 |
+| `index` | 索引构建与查询命令（见下方说明） | CLI 当前按 `verify` 路径执行 |
+| `help` | 输出完整帮助文本 | 无 |
+
+通用选项：
+
+| 选项 | 说明 |
+| --- | --- |
+| `--root <dir>` | 工作区根目录，默认当前工作目录 |
+| `--config <path>` | 配置文件路径，默认 `config/default.json` |
+| `--manifest <path>` | 覆盖清单路径（相对 `--root`），用于校验或指定替代清单 |
+| `--dry-run` | 仅预览 `migrate` 将要移动的文件，不移动、不写清单 |
+| `--find <title>` | `index` 命令按标题/slug/路径查找（供程序化 API 使用） |
+| `--category <name>` | `organize` 命令按分类筛选（供程序化 API 使用） |
+| `--help` / `-h` | 显示帮助 |
+
+> **CLI 范围说明**：当前 `runCli` 对 `plan`、`migrate`、`verify` 有完整实现；`index` 与 `organize` 虽已注册命令与参数，但调度上仍走清单校验分支。需要生成索引或整理规划时，请使用 `src/core/index.ts` 导出的 `buildIndex`、`queryIndex`、`findDocuments`、`buildOrganizePlan`、`formatOrganizePlan` 或事务化封装 `writeTransactionalIndex`、`writeTransactionalOrganizePlan`（示例见 `examples/inspect-baseline.mjs`）。
+
