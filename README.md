@@ -92,3 +92,39 @@ node src/cli/index.ts <command> [options]
 
 > **CLI 范围说明**：当前 `runCli` 对 `plan`、`migrate`、`verify` 有完整实现；`index` 与 `organize` 虽已注册命令与参数，但调度上仍走清单校验分支。需要生成索引或整理规划时，请使用 `src/core/index.ts` 导出的 `buildIndex`、`queryIndex`、`findDocuments`、`buildOrganizePlan`、`formatOrganizePlan` 或事务化封装 `writeTransactionalIndex`、`writeTransactionalOrganizePlan`（示例见 `examples/inspect-baseline.mjs`）。
 
+### 3.1 标准使用流程
+
+```bash
+# 1) 先生成清单并预览（不移动文件）
+node src/cli/index.ts plan
+node src/cli/index.ts migrate --dry-run
+
+# 2) 校验清单在迁移前可通过原路径回退验证
+node src/cli/index.ts verify
+
+# 3) 执行迁移（幂等：已迁移且校验一致的文件会计入 already-migrated）
+node src/cli/index.ts migrate
+
+# 4) 迁移后再次校验
+node src/cli/index.ts verify
+```
+
+典型输出：
+
+```text
+Planned 411 files (1573123 bytes) -> content/2026
+Manifest written: content-manifest.json
+Dry run: would move 411 files, already migrated 0
+Target: content/2026
+Moved 411 files, already migrated 0
+Target: content/2026
+Verified 411 files: OK
+```
+
+### 3.2 dry-run 行为
+
+- `plan`：只写清单，不移动源文件；清单 `generatedAt` 为运行时的 ISO 时间戳。
+- `migrate --dry-run`：对每个条目检查源文件存在性、目标未被占用、SHA-256 与清单一致；输出 `Dry run: would move N files, already migrated M`，不创建目标移动、不写清单、不写运行态文件。
+- 程序化干跑规划：`buildOrganizePlan(sources, options)` 返回 `dryRun: true` 的 `OrganizePlan`，配合 `formatOrganizePlan(plan)` 输出可读 diff，不会触碰磁盘。
+- 事务化流水线 `runTransactionalMigration` 没有 `dryRun` 选项；预览请使用 `migrate --dry-run` 或 `plan`。
+
