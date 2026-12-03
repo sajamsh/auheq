@@ -113,3 +113,32 @@ buildIndex(sources) ──► ContentIndex { documents, bySlug, byCategory, byTa
 - **决策**：源不存在而目标存在时，仅当目标 SHA-256 与清单一致才记为 `already-migrated`；目标已存在且源仍存在时抛出 `Target file already exists, refusing to overwrite`；源字节变化时抛出 `Source file changed since manifest generation`。
 - **后果**：重复运行安全，绝不静默覆盖内容；冲突必须由人工介入。
 
+### ADR-005：事务化流水线采用「预备份 + 日志 + 逆序回滚」
+- **状态**：已采纳
+- **背景**：`fs.renameSync` 本身在单文件系统内原子，但数百文件的批处理中途失败会留下部分迁移状态。
+- **决策**：每次移动前先写 `<source>.bak` 并记录 `JournalEntry`，完成后删除备份；失败时 `rollbackJournal` 逆序检查目标校验和与源路径空闲后再移回，并重建清单、写入 `.auheq-state.json`（`rolled_back`）。
+- **后果**：失败可恢复且不破坏已有文件；代价是每次迁移有额外一次文件拷贝与状态写入。
+
+### ADR-006：以 manifest 指纹实现幂等跳过
+- **状态**：已采纳
+- **背景**：相同输入重复执行 `runTransactionalMigration` 不应重复搬运文件。
+- **决策**：`fingerprintManifest` 对 `algorithm`、`sourceRoot`、`targetDir` 与排序后的 `[originalPath, newPath, checksum, size]` 计算 SHA-256；`hasCompletedRun` 仅在 `status === 'completed'` 且命令匹配且指纹一致时跳过；`force: true` 覆盖。
+- **后果**：`generatedAt` 不参与指纹，重复生成清单不会误触发重跑；文件内容或路径变化会自动使旧状态失效。
+
+### ADR-007：文件名解析与分类/索引/整理解耦
+- **状态**：已采纳
+- **背景**：文件名同时承载日期、编辑前缀、主题、来源与分类线索，规则会随语料演进。
+- **决策**：`parser/` 只产出中性的 `FilenameMetadata`；`classifier/` 通过可注入 `CategoryRule[]` 产出分类与标签；`indexer/` 负责文档索引与重复检测；`organizer/` 仅基于索引生成干跑计划。
+- **后果**：可以独立替换分类规则或 slug 策略而不动迁移与校验主链路；`organize` 与 `index` 保留为纯函数式 API，CLI 调度尚未接入。
+
+### ADR-008：先校验后写入的原子输出
+- **状态**：已采纳
+- **背景**：清单、索引、整理计划及状态文件写入时崩溃会留下半截 JSON。
+- **决策**：`writeManifest` 与 `atomicWriteFile` 均先写临时文件、fsync 后 rename，并可选保留 `<target>.bak`；`atomicMoveFile` 用于可恢复的文件移动。
+- **后果**：读者永远 sees 完整文件或旧文件；`.bak` 提供了人工恢复点。
+
+## 4. 已知边界与后续演进
+
+- `content.recursive` 当前仅参与配置校验，`discoverContent` 刻意只扫描根层，避免把 `content/2026` 重新纳入源集。
+- `runCli` 的 `organize` / `index` 命令目前不会输出规划/索引文件；请通过 `src/core/index.ts` 的库 API 或示例脚本使用。
+- `pipeline` 为串行执行；`PipelineOptions` 预留了 `stateStore` 与 `logger` 注入点以便测试与后续扩展。
