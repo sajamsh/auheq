@@ -68,3 +68,22 @@ buildManifest ──► hashFile（原始字节 sha256）+ stat.size
            失败时：rollbackJournal（逆序校验+移回）-> 重建清单 -> markRolledBack
 ```
 
+### 2.2 元信息、分类与索引
+
+```text
+filename
+  │ splitExtension / parseDatePrefix / splitOnDelimiter
+  │ parseTopicPrefix / parseThemeAndSource
+  ▼
+FilenameMetadata { date, topicPrefix, theme, source, delimiter, extension, valid, errors }
+  │ normalizeSlug（NFKC -> 去不可见字符 -> 折音标 -> 小写 -> 分隔符归一）
+  ▼
+classify(metadata, rules) ──► ClassificationResult { category, tags, confidence, matchedRules }
+  │
+  ▼
+buildIndex(sources) ──► ContentIndex { documents, bySlug, byCategory, byTag, duplicates }
+  │                      duplicates: exact-slug / exact-checksum / near-title
+  ├──► queryIndex(index, IndexQuery) / findDocuments(index, titleOrPath)
+  └──► buildOrganizePlan(sources) ──► OrganizePlan（纯干跑，不触碰磁盘）
+```
+
