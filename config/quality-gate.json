@@ -1,0 +1,15 @@
+{
+  "name": "auheq-content-baseline",
+  "version": "1.0.0",
+  "description": "Pre-release quality gate configuration",
+  "qualityGate": {
+    "directories": ["src", "tests", "scripts", "config"],
+    "docs": ["README.md", "CHANGELOG.md", "docs/architecture.md", "docs/release-notes.md"],
+    "rules": {
+      "format": ["lf-only", "final-newline", "no-trailing-whitespace", "no-nul-byte"],
+      "static": ["no-debugger", "no-placeholders", "no-console-log", "no-dynamic-import"],
+      "consistency": ["doc-links", "manifest-checksums", "manifest-scope"]
+    },
+    "failFast": false
+  }
+}
