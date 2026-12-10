@@ -157,3 +157,13 @@ export function formatLinkReport(report: LinkReport): readonly string[] {
   }
   return lines;
 }
+
+export function formatManifestReport(report: ManifestConsistencyReport): readonly string[] {
+  const lines = [
+    `Manifest: ${report.ok ? 'OK' : 'FAIL'} (${report.manifest.count} entries, ${report.manifest.totalBytes} bytes, fresh=${report.fresh})`,
+  ];
+  for (const issue of report.issues) {
+    lines.push(`  [${issue.kind}] ${issue.originalPath} -> ${issue.newPath}: ${issue.detail}`);
+  }
+  return lines;
+}
