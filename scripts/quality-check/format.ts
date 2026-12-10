@@ -55,3 +55,47 @@ function collectFiles(rootDir: string, directories: readonly string[], files: re
   for (const dir of directories) walk(path.resolve(rootDir, dir));
   return result.sort();
 }
+
+/** Detect trailing whitespace, tabs, missing final newline, CRLF and duplicate blank lines. */
+export function checkFormatting(options: FormatCheckOptions): FormatReport {
+  const directories = options.directories ?? DEFAULT_DIRECTORIES;
+  const files = options.files ?? DEFAULT_FILES;
+  const relativeFiles = collectFiles(options.rootDir, directories, files);
+  const issues: FormatIssue[] = [];
+
+  for (const rel of relativeFiles) {
+    const raw = fs.readFileSync(path.resolve(options.rootDir, rel), 'utf8');
+    if (raw.includes('\r\n')) {
+      issues.push({ file: rel, line: 1, severity: 'error', rule: 'crlf', message: '使用 LF 换行，不应包含 CRLF' });
+    }
+    if (raw.length === 0) {
+      issues.push({ file: rel, line: 1, severity: 'error', rule: 'empty-file', message: '文件不应为空' });
+    } else if (!raw.endsWith('\n')) {
+      issues.push({ file: rel, line: raw.split('\n').length, severity: 'error', rule: 'final-newline', message: '文件末尾缺少换行符' });
+    }
+    if (raw.includes('\0')) {
+      issues.push({ file: rel, line: 1, severity: 'error', rule: 'nul-byte', message: '文本文件不应包含 NUL 字节' });
+    }
+    const lines = raw.split('\n');
+    let blankRun = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].replace(/\r$/, '');
+      const lineNo = i + 1;
+      if (/[ \t]+$/.test(line)) {
+        issues.push({ file: rel, line: lineNo, severity: 'error', rule: 'trailing-whitespace', message: '行尾不应包含空白字符' });
+      }
+      if (line.includes('\t') && rel.endsWith('.json')) {
+        issues.push({ file: rel, line: lineNo, severity: 'error', rule: 'no-tabs', message: 'JSON 文件应使用空格缩进' });
+      }
+      if (line.trim().length === 0) {
+        blankRun++;
+        if (blankRun > 2) {
+          issues.push({ file: rel, line: lineNo, severity: 'warning', rule: 'blank-lines', message: '连续空行不应超过 2 行' });
+        }
+      } else {
+        blankRun = 0;
+      }
+    }
+  }
+  return { ok: issues.every((i) => i.severity !== 'error'), checkedFiles: relativeFiles.length, issues };
+}
