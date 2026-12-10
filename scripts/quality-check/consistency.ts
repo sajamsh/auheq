@@ -149,3 +149,11 @@ export function checkManifestConsistency(options: ConsistencyOptions): ManifestC
   }
   return { ok: issues.length === 0, issues, manifest, fresh };
 }
+
+export function formatLinkReport(report: LinkReport): readonly string[] {
+  const lines = [`Links: ${report.ok ? 'OK' : 'FAIL'} (${report.checkedFiles} docs, ${report.checkedLinks} links, ${report.issues.length} issue(s))`];
+  for (const issue of report.issues) {
+    lines.push(`  [${issue.kind}] ${issue.source} -> ${issue.target}: ${issue.detail}`);
+  }
+  return lines;
+}
