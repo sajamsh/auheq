@@ -79,3 +79,73 @@ export function checkLinks(options: ConsistencyOptions): LinkReport {
   }
   return { ok: issues.length === 0, checkedFiles, checkedLinks, issues };
 }
+
+/** Verify manifest integrity, on-disk checksums and sync with the configuration scope. */
+export function checkManifestConsistency(options: ConsistencyOptions): ManifestConsistencyReport {
+  const rootDir = options.rootDir;
+  const config = loadConfig(rootDir, options.configPath ?? 'config/default.json');
+  const paths = resolveConfigPaths(rootDir, config);
+  const manifestPath = options.manifestPath ? path.resolve(rootDir, options.manifestPath) : paths.manifestPath;
+  const manifest = readManifest(manifestPath);
+  validateManifest(manifest);
+  const verification = verifyManifest(rootDir, manifest);
+
+  const issues: VerificationIssue[] = [...verification.issues];
+  let fresh = true;
+  if (manifest.algorithm !== config.manifest.algorithm || manifest.version !== config.manifest.version
+    || manifest.sourceRoot !== config.content.sourceRoot || manifest.targetDir !== config.content.targetDir) {
+    fresh = false;
+    issues.push({
+      kind: 'invalid-entry',
+      originalPath: toPosixRelative(rootDir, manifestPath),
+      newPath: toPosixRelative(rootDir, manifestPath),
+      detail: '清单元数据与当前配置不一致',
+    });
+  }
+
+  const rebuilt = buildManifest(rootDir, paths.sourceRoot, paths.targetDir, config);
+  const declared = new Map(manifest.entries.map((e) => [e.originalPath, e]));
+  const expected = new Map(rebuilt.entries.map((e) => [e.originalPath, e]));
+  if (declared.size !== expected.size || declared.size !== manifest.entries.length) {
+    fresh = false;
+    issues.push({
+      kind: 'invalid-entry',
+      originalPath: toPosixRelative(rootDir, manifestPath),
+      newPath: toPosixRelative(rootDir, manifestPath),
+      detail: `清单条目数与配置范围不一致（清单 ${manifest.entries.length}，扫描 ${rebuilt.entries.length}）`,
+    });
+  }
+  for (const [originalPath, expectedEntry] of expected) {
+    const entry = declared.get(originalPath);
+    if (!entry) {
+      fresh = false;
+      issues.push({
+        kind: 'missing-entry-file',
+        originalPath,
+        newPath: expectedEntry.newPath,
+        detail: '磁盘基线文件未记录在清单中',
+      });
+    } else if (entry.newPath !== expectedEntry.newPath || entry.checksum !== expectedEntry.checksum
+      || entry.size !== expectedEntry.size) {
+      fresh = false;
+      issues.push({
+        kind: 'checksum-mismatch',
+        originalPath,
+        newPath: entry.newPath,
+        detail: '清单条目与当前磁盘内容不一致，请重新生成清单',
+      });
+    }
+  }
+  for (const originalPath of declared.keys()) {
+    if (!expected.has(originalPath)) {
+      fresh = false;
+      issues.push({
+        kind: 'missing-entry-file',
+        originalPath,
+        newPath: declared.get(originalPath)!.newPath,
+        detail: '清单记录了不在配置扫描范围内的条目',
+      });
+    }
+  }
+  return { ok: issues.length === 0, issues, manifest, fresh };
+}
