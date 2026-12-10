@@ -99,3 +99,33 @@ export function checkFormatting(options: FormatCheckOptions): FormatReport {
   }
   return { ok: issues.every((i) => i.severity !== 'error'), checkedFiles: relativeFiles.length, issues };
 }
+
+/** Scan source files for forbidden debug statements and unsafe dynamic imports. */
+export function checkStaticRules(options: FormatCheckOptions): FormatReport {
+  const directories = options.directories ?? DEFAULT_DIRECTORIES;
+  const files = options.files ?? [];
+  const relativeFiles = collectFiles(options.rootDir, directories, files);
+  const issues: FormatIssue[] = [];
+  const rules: readonly { readonly pattern: RegExp; readonly rule: string; readonly message: string }[] = [
+    { pattern: /\bdebugger\b/, rule: 'no-debugger', message: '禁止保留 debugger 语句' },
+    { pattern: /\bTODO\b|\bFIXME\b/, rule: 'no-placeholders', message: '禁止保留 TODO/FIXME 占位符' },
+    { pattern: /\bconsole\.log\s*\(/, rule: 'no-console-log', message: '库代码禁止使用 console.log，请通过 logger 输出' },
+    { pattern: /\bimport\s*\(\s*[^'"`]/, rule: 'no-dynamic-import', message: '禁止非字面量动态 import' },
+  ];
+
+  for (const rel of relativeFiles) {
+    if (!rel.endsWith('.ts') && !rel.endsWith('.mjs') && !rel.endsWith('.js')) continue;
+    const lines = fs.readFileSync(path.resolve(options.rootDir, rel), 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].replace(/\r$/, '');
+      const trimmed = line.trim();
+      if (trimmed.startsWith('*') || trimmed.startsWith('//')) continue;
+      for (const r of rules) {
+        if (r.pattern.test(line)) {
+          issues.push({ file: rel, line: i + 1, severity: 'error', rule: r.rule, message: r.message });
+        }
+      }
+    }
+  }
+  return { ok: issues.every((i) => i.severity !== 'error'), checkedFiles: relativeFiles.length, issues };
+}
