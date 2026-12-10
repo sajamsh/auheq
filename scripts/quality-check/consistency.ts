@@ -35,3 +35,47 @@ export interface ConsistencyOptions {
   /** Documentation files scanned for relative links (relative POSIX paths). */
   readonly docs?: readonly string[];
 }
+
+const DEFAULT_DOCS = ['README.md', 'CHANGELOG.md', 'docs/architecture.md', 'docs/release-notes.md'] as const;
+const LINK_PATTERN = /\[[^\]]*\]\(([^)]+)\)/g;
+
+/** Check relative Markdown links in documentation against real workspace files. */
+export function checkLinks(options: ConsistencyOptions): LinkReport {
+  const rootDir = options.rootDir;
+  const docs = options.docs ?? DEFAULT_DOCS;
+  const issues: LinkIssue[] = [];
+  let checkedLinks = 0;
+  let checkedFiles = 0;
+
+  for (const relDoc of docs) {
+    const absDoc = path.resolve(rootDir, relDoc);
+    if (!fs.existsSync(absDoc)) continue;
+    checkedFiles++;
+    const content = fs.readFileSync(absDoc, 'utf8');
+    for (const match of content.matchAll(LINK_PATTERN)) {
+      const rawTarget = match[1].trim();
+      if (!rawTarget || rawTarget.startsWith('#') || /^[a-z]+:\/\//i.test(rawTarget) || rawTarget.startsWith('mailto:')) {
+        continue;
+      }
+      checkedLinks++;
+      const [pathPart] = rawTarget.split('#');
+      if (!pathPart) continue;
+      if (path.isAbsolute(pathPart) || pathPart.startsWith('/')) {
+        issues.push({ kind: 'absolute-doc-link', source: relDoc, target: rawTarget, detail: '文档链接应为相对路径' });
+        continue;
+      }
+      const resolved = path.resolve(path.dirname(absDoc), pathPart);
+      let relative: string;
+      try {
+        relative = toPosixRelative(rootDir, resolved);
+      } catch {
+        issues.push({ kind: 'broken-relative-link', source: relDoc, target: rawTarget, detail: '链接越出工作区根目录' });
+        continue;
+      }
+      if (!fs.existsSync(resolved)) {
+        issues.push({ kind: 'broken-relative-link', source: relDoc, target: rawTarget, detail: `目标不存在: ${relative}` });
+      }
+    }
+  }
+  return { ok: issues.length === 0, checkedFiles, checkedLinks, issues };
+}
