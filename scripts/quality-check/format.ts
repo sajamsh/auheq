@@ -129,3 +129,11 @@ export function checkStaticRules(options: FormatCheckOptions): FormatReport {
   }
   return { ok: issues.every((i) => i.severity !== 'error'), checkedFiles: relativeFiles.length, issues };
 }
+
+export function formatReportLines(label: string, report: FormatReport): readonly string[] {
+  const lines = [`${label}: ${report.ok ? 'OK' : 'FAIL'} (${report.checkedFiles} files, ${report.issues.length} issue(s))`];
+  for (const issue of report.issues) {
+    lines.push(`  [${issue.severity}] ${issue.file}:${issue.line} (${issue.rule}) ${issue.message}`);
+  }
+  return lines;
+}
