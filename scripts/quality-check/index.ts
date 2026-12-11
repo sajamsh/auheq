@@ -11,3 +11,10 @@ export interface QualityGateOptions {
   readonly manifestPath?: string;
   readonly docs?: readonly string[];
 }
+
+export interface QualityGateReport {
+  readonly ok: boolean;
+  readonly checks: readonly string[];
+  readonly lines: readonly string[];
+}
+
