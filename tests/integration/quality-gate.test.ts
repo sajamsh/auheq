@@ -61,3 +61,36 @@ test('checkLinks validates real docs and rejects broken or escaping links', () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('manifest consistency passes on the published baseline and detects drift', () => {
+  const published = checkManifestConsistency({ rootDir });
+  assert.equal(published.ok, true, formatManifestReport(published).join('\n'));
+  assert.equal(published.fresh, true);
+  assert.equal(published.manifest.count, 411);
+
+  const dir = tempWorkspace();
+  try {
+    fs.mkdirSync(path.join(dir, 'config'));
+    const config = validateConfig({
+      name: 'test', version: '1.0.0',
+      content: { sourceRoot: '.', targetDir: 'content/2026', yearPrefix: '2026', extension: '.md', recursive: false },
+      manifest: { path: 'content-manifest.json', version: 1, algorithm: 'sha256' },
+    });
+    fs.writeFileSync(path.join(dir, 'config/default.json'), JSON.stringify(config));
+    fs.writeFileSync(path.join(dir, '2026 a.md'), 'alpha');
+    const target = path.join(dir, 'content/2026');
+    fs.mkdirSync(target, { recursive: true });
+    fs.writeFileSync(path.join(target, '2026 a.md'), 'alpha');
+    const manifest = buildManifest(dir, dir, target, config);
+    writeManifest(path.join(dir, 'content-manifest.json'), manifest);
+    assert.equal(checkManifestConsistency({ rootDir: dir }).ok, true);
+
+    fs.writeFileSync(path.join(target, '2026 a.md'), 'tampered');
+    const drifted = checkManifestConsistency({ rootDir: dir });
+    assert.equal(drifted.ok, false);
+    assert.equal(drifted.fresh, false);
+    assert.ok(drifted.issues.some((i) => i.kind === 'checksum-mismatch'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
