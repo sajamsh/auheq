@@ -37,3 +37,12 @@ export function runQualityGate(options: QualityGateOptions): QualityGateReport {
   lines.push(`Quality gate: ${ok ? 'PASS' : 'FAIL'} (${checks.length} checks)`);
   return { ok, checks, lines };
 }
+
+const isDirectRun = process.argv[1] && import.meta.url === `file:///${path.resolve(process.argv[1]).replace(/\\/g, '/')}`;
+if (isDirectRun) {
+  const rootArg = process.argv.indexOf('--root');
+  const rootDir = rootArg >= 0 && process.argv[rootArg + 1] ? path.resolve(process.argv[rootArg + 1]) : process.cwd();
+  const report = runQualityGate({ rootDir });
+  for (const line of report.lines) console.log(line);
+  process.exitCode = report.ok ? 0 : 1;
+}
