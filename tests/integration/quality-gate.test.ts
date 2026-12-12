@@ -42,3 +42,22 @@ test('format and static checks detect injected defects', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('checkLinks validates real docs and rejects broken or escaping links', () => {
+  const real = checkLinks({ rootDir });
+  assert.equal(real.ok, true, formatLinkReport(real).join('\n'));
+  assert.ok(real.checkedLinks > 0);
+
+  const dir = tempWorkspace();
+  try {
+    fs.writeFileSync(path.join(dir, 'README.md'), '# Test\n[ok](docs/a.md) [bad](docs/missing.md) [escape](../../outside.md) [ext](https://example.com)\n');
+    fs.mkdirSync(path.join(dir, 'docs'));
+    fs.writeFileSync(path.join(dir, 'docs/a.md'), '# A\n');
+    const report = checkLinks({ rootDir: dir, docs: ['README.md'] });
+    assert.equal(report.ok, false);
+    assert.deepEqual(report.issues.map((i) => i.kind), ['broken-relative-link', 'broken-relative-link']);
+    assert.equal(report.checkedLinks, 3);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
