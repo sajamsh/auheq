@@ -21,3 +21,14 @@ test('smoke: published CLI help and verify succeed', () => {
   const verified = runCliCommand('verify');
   assert.match(verified, /^Verified 411 files: OK/);
 });
+
+test('smoke: entry wrappers delegate to CLI', () => {
+  const verifyWrapper = execFileSync(process.execPath, [path.join(rootDir, 'scripts/verify-content.mjs')], {
+    cwd: rootDir, encoding: 'utf8',
+  });
+  assert.match(verifyWrapper, /Verified 411 files: OK/);
+  const migrateHelp = execFileSync(process.execPath, [path.join(rootDir, 'scripts/migrate-content.mjs'), '--help'], {
+    cwd: rootDir, encoding: 'utf8',
+  });
+  assert.match(migrateHelp, /Usage: node src\/cli\/index\.ts/);
+});
