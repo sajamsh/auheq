@@ -1,0 +1,11 @@
+/** End-to-end smoke checks against the real published baseline. */
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { loadConfig, readManifest, resolveConfigPaths } from '../../src/core/index.ts';
+
+const rootDir = path.resolve(__dirname, '../..');
+const cli = path.join(rootDir, 'src/cli/index.ts');
