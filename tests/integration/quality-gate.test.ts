@@ -94,3 +94,21 @@ test('manifest consistency passes on the published baseline and detects drift', 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('runQualityGate aggregates all four checks', () => {
+  const gate = runQualityGate({ rootDir });
+  assert.equal(gate.ok, true, gate.lines.join('\n'));
+  assert.deepEqual(gate.checks, ['format', 'static', 'links', 'manifest']);
+  assert.ok(gate.lines.some((line) => line.startsWith('Quality gate: PASS')));
+
+  const dir = tempWorkspace();
+  try {
+    fs.mkdirSync(path.join(dir, 'config'));
+    fs.writeFileSync(path.join(dir, 'config/default.json'), '{invalid json}');
+    const failing = runQualityGate({ rootDir: dir });
+    assert.equal(failing.ok, false);
+    assert.ok(failing.lines.some((line) => line.startsWith('Quality gate: FAIL')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
