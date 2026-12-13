@@ -32,3 +32,25 @@ test('smoke: entry wrappers delegate to CLI', () => {
   });
   assert.match(migrateHelp, /Usage: node src\/cli\/index\.ts/);
 });
+
+test('smoke: config, manifest and content directory are mutually consistent', () => {
+  const config = loadConfig(rootDir);
+  const paths = resolveConfigPaths(rootDir, config);
+  const manifest = readManifest(paths.manifestPath);
+  assert.equal(config.content.targetDir, 'content/2026');
+  assert.equal(manifest.count, 411);
+  assert.equal(manifest.entries.length, manifest.count);
+  assert.equal(manifest.totalBytes, manifest.entries.reduce((sum, e) => sum + e.size, 0));
+  assert.equal(manifest.algorithm, config.manifest.algorithm);
+  assert.equal(manifest.sourceRoot, config.content.sourceRoot);
+  assert.equal(manifest.targetDir, config.content.targetDir);
+
+  const actualFiles = fs.readdirSync(paths.targetDir).filter((name) => name.endsWith(config.content.extension));
+  assert.equal(actualFiles.length, manifest.count);
+  for (const entry of manifest.entries) {
+    assert.equal(path.dirname(entry.newPath), config.content.targetDir);
+    assert.equal(path.basename(entry.newPath), path.basename(entry.originalPath));
+    assert.equal(fs.statSync(path.join(rootDir, entry.newPath)).size, entry.size);
+    assert.equal(fs.existsSync(path.join(rootDir, entry.originalPath)), false);
+  }
+});
